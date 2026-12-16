@@ -1,0 +1,67 @@
+
+name: Diagnostico do PC
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  diagnostico:
+    runs-on: windows-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Coletar informacoes do Windows
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path "relatorio" | Out-Null
+
+          $os = Get-CimInstance Win32_OperatingSystem
+          $cpu = Get-CimInstance Win32_Processor
+          $ram = Get-CimInstance Win32_ComputerSystem
+          $gpu = Get-CimInstance Win32_VideoController
+          $disk = Get-CimInstance Win32_LogicalDisk -Filter "DriveType=3"
+
+          $lines = @()
+          $lines += "DIAGNOSTICO DO AMBIENTE WINDOWS"
+          $lines += "Gerado em: $(Get-Date -Format 'yyyy-MM-dd HH:mm:ss')"
+          $lines += ""
+          $lines += "WINDOWS"
+          $lines += "Nome: $($os.Caption)"
+          $lines += "Versao: $($os.Version)"
+          $lines += "Build: $($os.BuildNumber)"
+          $lines += ""
+          $lines += "PROCESSADOR"
+          foreach ($item in $cpu) {
+            $lines += "Modelo: $($item.Name)"
+            $lines += "Nucleos: $($item.NumberOfCores)"
+            $lines += "Processadores logicos: $($item.NumberOfLogicalProcessors)"
+            $lines += "Frequencia maxima informada (MHz): $($item.MaxClockSpeed)"
+          }
+          $lines += ""
+          $lines += "MEMORIA RAM"
+          $lines += "Total (GB): $([math]::Round($ram.TotalPhysicalMemory / 1GB, 2))"
+          $lines += ""
+          $lines += "GPU"
+          foreach ($item in $gpu) {
+            $lines += "Nome: $($item.Name)"
+            $lines += "Memoria dedicada informada (MB): $([math]::Round($item.AdapterRAM / 1MB, 0))"
+            $lines += "Driver: $($item.DriverVersion)"
+            $lines += ""
+          }
+          $lines += "DISCOS"
+          foreach ($item in $disk) {
+            $lines += "$($item.DeviceID) - total: $([math]::Round($item.Size / 1GB, 2)) GB; livre: $([math]::Round($item.FreeSpace / 1GB, 2)) GB"
+          }
+
+          $lines | Out-File -FilePath "relatorio/diagnostico.txt" -Encoding utf8
+          Get-Content "relatorio/diagnostico.txt"
+
+      - name: Salvar relatorio como artefato
+        uses: actions/upload-artifact@v4
+        with:
+          name: diagnostico-do-pc
+          path: relatorio/diagnostico.txt
+          retention-days: 7
